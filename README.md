@@ -21,12 +21,12 @@ npm run build
 
 ## Downloadable runner
 
-The `release` folder is committed as a portable Windows build. Download the whole folder from GitHub and run:
+Download the repository from GitHub and run:
 
 ```text
 release/WitchfireAscensionBeadCalculator.cmd
 ```
 
-The runner starts a small local server and opens the bundled app in your default browser.
+The runner builds the app on first launch if needed, starts a small local server, and opens the app in your default browser. Node.js with npm is required for the first build.
 
 The planner treats one ascension point as one added attribute level. It does not estimate Witchfire currency cost.
