@@ -4,6 +4,7 @@ import type { AttributeValues, Bead } from "../types.ts";
 import {
   analyzePlan,
   createAttributeValues,
+  getAvailablePoints,
   getRequiredAllocation,
   getTargetAttributes,
   isBeadUnlocked,
@@ -52,6 +53,11 @@ test("overlapping bead requirements use max target instead of summing", () => {
 
 test("beads without requirements are always unlocked", () => {
   assert.equal(isBeadUnlocked(attributes(1), bead("free", [])), true);
+});
+
+test("available points are derived from current level and starting level", () => {
+  assert.equal(getAvailablePoints(6, 31), 25);
+  assert.equal(getAvailablePoints(12, 9), 0);
 });
 
 test("autofill allocation respects starting attributes", () => {

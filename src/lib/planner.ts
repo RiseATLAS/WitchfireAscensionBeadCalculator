@@ -12,6 +12,10 @@ export type PlanAnalysis = {
   selectedUnlockedCount: number;
 };
 
+export function getAvailablePoints(startingLevel: number, currentLevel: number): number {
+  return Math.max(0, currentLevel - startingLevel);
+}
+
 export function createAttributeValues(value = 0): AttributeValues {
   return ATTRIBUTE_KEYS.reduce((record, attribute) => {
     record[attribute] = value;

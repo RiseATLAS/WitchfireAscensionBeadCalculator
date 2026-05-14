@@ -5,9 +5,11 @@ A compact Witchfire rosary bead planner for checking bead requirements and assig
 ## Features
 
 - Starting class presets plus custom starting attributes.
-- Manual ascension point allocation across Flesh, Blood, Mind, Witchery, Arsenal, and Faith.
+- Current level entry that derives available ascension points from the selected starting level.
+- Manual point allocation across Flesh, Blood, Mind, Witchery, Arsenal, and Faith.
 - Target bead selection with one-click autofill for the minimum required stat targets.
 - Bead filters for text, type, required attribute, found-in location, and current status.
+- Local saving for planner settings, selected beads, assignments, and filters.
 - Embedded Witchfire Wiki data with source attribution and last-checked metadata.
 
 ## Scripts
@@ -29,4 +31,4 @@ release/WitchfireAscensionBeadCalculator.cmd
 
 The runner builds the app on first launch if needed, starts a small local server, and opens the app in your default browser. Node.js with npm is required for the first build.
 
-The planner treats one ascension point as one added attribute level. It does not estimate Witchfire currency cost.
+The planner treats one level above the starting level as one assignable ascension point. It does not estimate Witchfire currency cost.

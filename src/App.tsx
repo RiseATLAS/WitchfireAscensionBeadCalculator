@@ -24,17 +24,125 @@ import {
   analyzePlan,
   cloneAttributeValues,
   createAttributeValues,
+  getAvailablePoints,
   getMissingRequirements,
   isBeadUnlocked,
 } from "./lib/planner";
 
 type StatusFilter = "all" | "selected" | "unlocked" | "locked";
 
+type PlannerSettings = {
+  selectedClassId: string;
+  startingLevel: number;
+  currentLevel: number;
+  baseAttributes: AttributeValues;
+  allocation: AttributeValues;
+  selectedBeadIds: string[];
+  query: string;
+  typeFilter: string;
+  attributeFilter: "all" | AttributeKey;
+  locationFilter: string;
+  statusFilter: StatusFilter;
+};
+
 const selectedStorageKey = "witchfire.selectedBeads";
+const settingsStorageKey = "witchfire.plannerSettings";
+const defaultAvailablePoints = 25;
 const defaultClass = startingClasses.find((startingClass) => startingClass.id === "saint") ?? startingClasses[0];
 const beadTypes = Array.from(new Set(beads.map((bead) => bead.type))).sort();
 const locations = Array.from(new Set(beads.flatMap((bead) => bead.foundIn))).sort();
 const statsByAttribute = new Map(ascensionStats.map((stat) => [stat.attribute, stat]));
+const validBeadIds = new Set(beads.map((bead) => bead.id));
+const validBeadTypes = new Set<string>(beadTypes);
+const validClassIds = new Set([...startingClasses.map((startingClass) => startingClass.id), customStartingClass.id]);
+const validAttributeFilters = new Set<"all" | AttributeKey>(["all", ...ATTRIBUTE_KEYS]);
+const validStatusFilters = new Set<StatusFilter>(["all", "selected", "unlocked", "locked"]);
+
+const defaultSettings: PlannerSettings = {
+  selectedClassId: defaultClass.id,
+  startingLevel: defaultClass.startingLevel,
+  currentLevel: defaultClass.startingLevel + defaultAvailablePoints,
+  baseAttributes: cloneAttributeValues(defaultClass.attributes),
+  allocation: createAttributeValues(0),
+  selectedBeadIds: [],
+  query: "",
+  typeFilter: "all",
+  attributeFilter: "all",
+  locationFilter: "all",
+  statusFilter: "all",
+};
+
+function sanitizeAttributeValues(value: unknown, fallback: AttributeValues): AttributeValues {
+  if (!value || typeof value !== "object") {
+    return cloneAttributeValues(fallback);
+  }
+
+  const record = value as Partial<Record<AttributeKey, unknown>>;
+  return ATTRIBUTE_KEYS.reduce((attributes, attribute) => {
+    const rawValue = record[attribute];
+    attributes[attribute] =
+      typeof rawValue === "number" && Number.isFinite(rawValue) ? Math.max(0, rawValue) : fallback[attribute];
+    return attributes;
+  }, {} as AttributeValues);
+}
+
+function sanitizeSelectedBeadIds(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && validBeadIds.has(id)) : [];
+}
+
+function readSavedSettings(): PlannerSettings {
+  if (typeof window === "undefined") {
+    return defaultSettings;
+  }
+
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(settingsStorageKey) ?? "null") as Partial<PlannerSettings> | null;
+    if (!parsed) {
+      return { ...defaultSettings, selectedBeadIds: Array.from(readSelectedBeads()) };
+    }
+
+    const startingLevel =
+      typeof parsed.startingLevel === "number" && Number.isFinite(parsed.startingLevel)
+        ? Math.max(1, parsed.startingLevel)
+        : defaultSettings.startingLevel;
+    const currentLevel =
+      typeof parsed.currentLevel === "number" && Number.isFinite(parsed.currentLevel)
+        ? Math.max(startingLevel, parsed.currentLevel)
+        : Math.max(startingLevel, defaultSettings.currentLevel);
+
+    return {
+      selectedClassId:
+        typeof parsed.selectedClassId === "string" && validClassIds.has(parsed.selectedClassId)
+          ? parsed.selectedClassId
+          : defaultSettings.selectedClassId,
+      startingLevel,
+      currentLevel,
+      baseAttributes: sanitizeAttributeValues(parsed.baseAttributes, defaultSettings.baseAttributes),
+      allocation: sanitizeAttributeValues(parsed.allocation, defaultSettings.allocation),
+      selectedBeadIds: sanitizeSelectedBeadIds(parsed.selectedBeadIds),
+      query: typeof parsed.query === "string" ? parsed.query : defaultSettings.query,
+      typeFilter:
+        typeof parsed.typeFilter === "string" && (parsed.typeFilter === "all" || validBeadTypes.has(parsed.typeFilter))
+          ? parsed.typeFilter
+          : defaultSettings.typeFilter,
+      attributeFilter:
+        parsed.attributeFilter && validAttributeFilters.has(parsed.attributeFilter)
+          ? parsed.attributeFilter
+          : defaultSettings.attributeFilter,
+      locationFilter:
+        typeof parsed.locationFilter === "string" &&
+        (parsed.locationFilter === "all" || locations.includes(parsed.locationFilter))
+          ? parsed.locationFilter
+          : defaultSettings.locationFilter,
+      statusFilter:
+        parsed.statusFilter && validStatusFilters.has(parsed.statusFilter)
+          ? parsed.statusFilter
+          : defaultSettings.statusFilter,
+    };
+  } catch {
+    return { ...defaultSettings, selectedBeadIds: Array.from(readSelectedBeads()) };
+  }
+}
 
 function readSelectedBeads(): Set<string> {
   if (typeof window === "undefined") {
@@ -43,8 +151,7 @@ function readSelectedBeads(): Set<string> {
 
   try {
     const stored = JSON.parse(window.localStorage.getItem(selectedStorageKey) ?? "[]");
-    const validIds = new Set(beads.map((bead) => bead.id));
-    return new Set(Array.isArray(stored) ? stored.filter((id) => validIds.has(id)) : []);
+    return new Set(sanitizeSelectedBeadIds(stored));
   } catch {
     return new Set();
   }
@@ -102,12 +209,11 @@ function BeadCard({ bead, currentAttributes, selected, onToggle, compact = false
       </button>
 
       <div className="bead-title-row">
-        <div>
-          <h3>{bead.name}</h3>
-          <p>{bead.description}</p>
-        </div>
+        <h3>{bead.name}</h3>
         <span className="type-pill">{bead.type.replace(" Bead", "")}</span>
       </div>
+
+      <p className="bead-effect">{bead.description}</p>
 
       <div className="requirement-row" aria-label={`${bead.name} requirements`}>
         {bead.requirements.length === 0 ? (
@@ -141,36 +247,67 @@ function BeadCard({ bead, currentAttributes, selected, onToggle, compact = false
 }
 
 export function App() {
-  const [selectedClassId, setSelectedClassId] = useState(defaultClass.id);
-  const [startingLevel, setStartingLevel] = useState(defaultClass.startingLevel);
-  const [baseAttributes, setBaseAttributes] = useState(() => cloneAttributeValues(defaultClass.attributes));
-  const [allocation, setAllocation] = useState(() => createAttributeValues(0));
-  const [budget, setBudget] = useState(25);
-  const [selectedBeadIds, setSelectedBeadIds] = useState(readSelectedBeads);
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [attributeFilter, setAttributeFilter] = useState<"all" | AttributeKey>("all");
-  const [locationFilter, setLocationFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [savedSettings] = useState(readSavedSettings);
+  const [selectedClassId, setSelectedClassId] = useState(savedSettings.selectedClassId);
+  const [startingLevel, setStartingLevel] = useState(savedSettings.startingLevel);
+  const [currentLevel, setCurrentLevel] = useState(savedSettings.currentLevel);
+  const [baseAttributes, setBaseAttributes] = useState(() => cloneAttributeValues(savedSettings.baseAttributes));
+  const [allocation, setAllocation] = useState(() => cloneAttributeValues(savedSettings.allocation));
+  const [selectedBeadIds, setSelectedBeadIds] = useState(() => new Set(savedSettings.selectedBeadIds));
+  const [query, setQuery] = useState(savedSettings.query);
+  const [typeFilter, setTypeFilter] = useState(savedSettings.typeFilter);
+  const [attributeFilter, setAttributeFilter] = useState<"all" | AttributeKey>(savedSettings.attributeFilter);
+  const [locationFilter, setLocationFilter] = useState(savedSettings.locationFilter);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(savedSettings.statusFilter);
 
   useEffect(() => {
-    window.localStorage.setItem(selectedStorageKey, JSON.stringify(Array.from(selectedBeadIds)));
-  }, [selectedBeadIds]);
+    const selectedBeads = Array.from(selectedBeadIds);
+    window.localStorage.setItem(selectedStorageKey, JSON.stringify(selectedBeads));
+    window.localStorage.setItem(
+      settingsStorageKey,
+      JSON.stringify({
+        selectedClassId,
+        startingLevel,
+        currentLevel,
+        baseAttributes,
+        allocation,
+        selectedBeadIds: selectedBeads,
+        query,
+        typeFilter,
+        attributeFilter,
+        locationFilter,
+        statusFilter,
+      } satisfies PlannerSettings),
+    );
+  }, [
+    allocation,
+    attributeFilter,
+    baseAttributes,
+    currentLevel,
+    locationFilter,
+    query,
+    selectedBeadIds,
+    selectedClassId,
+    startingLevel,
+    statusFilter,
+    typeFilter,
+  ]);
 
   const selectedBeads = useMemo(
     () => beads.filter((bead) => selectedBeadIds.has(bead.id)),
     [selectedBeadIds],
   );
+  const availablePoints = getAvailablePoints(startingLevel, currentLevel);
 
   const analysis = useMemo(
     () =>
       analyzePlan({
         baseAttributes,
         allocation,
-        budget,
+        budget: availablePoints,
         selectedBeads,
       }),
-    [allocation, baseAttributes, budget, selectedBeads],
+    [allocation, availablePoints, baseAttributes, selectedBeads],
   );
 
   const filteredBeads = useMemo(() => {
@@ -226,8 +363,16 @@ export function App() {
     }
 
     setStartingLevel(nextClass.startingLevel);
+    setCurrentLevel((level) => Math.max(level, nextClass.startingLevel));
     setBaseAttributes(cloneAttributeValues(nextClass.attributes));
     setAllocation(createAttributeValues(0));
+  }
+
+  function updateStartingLevel(value: number) {
+    const nextStartingLevel = Math.max(1, value);
+    setSelectedClassId(customStartingClass.id);
+    setStartingLevel(nextStartingLevel);
+    setCurrentLevel((level) => Math.max(level, nextStartingLevel));
   }
 
   function setBaseAttribute(attribute: AttributeKey, value: number) {
@@ -315,26 +460,28 @@ export function App() {
                 type="number"
                 value={startingLevel}
                 onChange={(event) => {
-                  setSelectedClassId(customStartingClass.id);
-                  setStartingLevel(Math.max(1, toNumber(event.target.value, 1)));
+                  updateStartingLevel(toNumber(event.target.value, 1));
                 }}
               />
             </label>
 
             <label>
-              <span>Earned ascension points</span>
+              <span>Current level</span>
               <input
-                min="0"
+                min={startingLevel}
                 type="number"
-                value={budget}
-                onChange={(event) => setBudget(Math.max(0, toNumber(event.target.value, 0)))}
+                value={currentLevel}
+                onChange={(event) =>
+                  setCurrentLevel(Math.max(startingLevel, toNumber(event.target.value, startingLevel)))
+                }
               />
+              <small className="derived-points">{availablePoints} assignable points</small>
             </label>
           </div>
 
           <div className="summary-grid" aria-label="Point summary">
             <div>
-              <span>Used</span>
+              <span>Assigned</span>
               <strong>{analysis.pointsUsed}</strong>
             </div>
             <div className={remainingClass}>
@@ -342,7 +489,7 @@ export function App() {
               <strong>{analysis.pointsRemaining}</strong>
             </div>
             <div>
-              <span>Target need</span>
+              <span>Need</span>
               <strong>{analysis.pointsRequiredForTargets}</strong>
             </div>
             <div className={analysis.targetOverBudget > 0 ? "danger" : ""}>
@@ -366,7 +513,7 @@ export function App() {
                 Autofill looks only at selected rosaries. It finds the highest required value for each attribute,
                 then replaces your assigned points with the minimum points needed from your current base stats.
                 It will not add extra points beyond those requirements; if the selected requirements exceed your
-                earned point budget, the shortage stays visible in the summary.
+                level-based point budget, the shortage stays visible in the summary.
               </div>
             </div>
             <button type="button" onClick={() => setAllocation(createAttributeValues(0))}>
@@ -452,7 +599,8 @@ export function App() {
                     <span>{analysis.currentAttributes[attribute]}</span>
                     {target ? (
                       <small className="target-source" title={targetSources.join(", ")}>
-                        Target {target} from {formatTargetSources(targetSources)}
+                        <span>Target {target}</span>
+                        <em>{formatTargetSources(targetSources)}</em>
                       </small>
                     ) : (
                       <small>No target</small>
