@@ -18,7 +18,10 @@ const rawBeads: Omit<Bead, "source">[] = [
     type: "Ability Bead",
     tier: "None",
     description: "Taking damage with empty Stamina fully restores it",
-    requirements: [{ attribute: "Blood", value: 20 }],
+    requirements: [
+      { attribute: "Flesh", value: 25 },
+      { attribute: "Blood", value: 20 },
+    ],
     foundIn: ["Shrouded Hermitorium"],
   },
   {
@@ -192,6 +195,18 @@ const rawBeads: Omit<Bead, "source">[] = [
     foundIn: ["Witch Mountain"],
   },
   {
+    id: "forager",
+    name: "Forager Bead",
+    type: "Exploration Bead",
+    tier: "None",
+    description: "Mushrooms heal more and restore spell charge",
+    requirements: [
+      { attribute: "Mind", value: 18 },
+      { attribute: "Witchery", value: 18 },
+    ],
+    foundIn: ["Marshland"],
+  },
+  {
     id: "free-arcana",
     name: "Free Arcana Bead",
     type: "Booster Bead",
@@ -284,6 +299,15 @@ const rawBeads: Omit<Bead, "source">[] = [
     foundIn: ["Velmorne"],
   },
   {
+    id: "long-slide",
+    name: "Long Slide Bead",
+    type: "Ability Bead",
+    tier: "None",
+    description: "Slide farther",
+    requirements: [{ attribute: "Blood", value: 17 }],
+    foundIn: ["Marshland"],
+  },
+  {
     id: "madness-i",
     name: "Madness Bead I",
     type: "Stat Bead",
@@ -325,6 +349,18 @@ const rawBeads: Omit<Bead, "source">[] = [
     foundIn: ["Velmorne"],
   },
   {
+    id: "plunder",
+    name: "Plunder Bead",
+    type: "Exploration Bead",
+    tier: "None",
+    description: "Opening chests restores health",
+    requirements: [
+      { attribute: "Flesh", value: 13 },
+      { attribute: "Faith", value: 24 },
+    ],
+    foundIn: ["Marshland"],
+  },
+  {
     id: "providence-i",
     name: "Providence Bead I",
     type: "Stat Bead",
@@ -353,7 +389,10 @@ const rawBeads: Omit<Bead, "source">[] = [
     type: "Ability Bead",
     tier: "None",
     description: "Damage resistance (+20%) at low Health (<50%)",
-    requirements: [{ attribute: "Flesh", value: 30 }],
+    requirements: [
+      { attribute: "Flesh", value: 30 },
+      { attribute: "Blood", value: 20 },
+    ],
     foundIn: [
       "Island of the Damned",
       "Scarlet Coast",
@@ -372,6 +411,15 @@ const rawBeads: Omit<Bead, "source">[] = [
       { attribute: "Arsenal", value: 30 },
     ],
     foundIn: ["Irongate Castle"],
+  },
+  {
+    id: "sigil-slide",
+    name: "Sigil Slide Bead",
+    type: "Ability Bead",
+    tier: "None",
+    description: "Sliding can also spawn Soul Sigils",
+    requirements: [{ attribute: "Witchery", value: 18 }],
+    foundIn: ["Outskirts"],
   },
   {
     id: "spell-recharge-i",
@@ -434,6 +482,18 @@ const rawBeads: Omit<Bead, "source">[] = [
     description: "Providence may yield triple rewards",
     requirements: [{ attribute: "Faith", value: 20 }],
     foundIn: ["Island of the Damned"],
+  },
+  {
+    id: "unbroken-reload",
+    name: "Unbroken Reload Bead",
+    type: "Ability Bead",
+    tier: "None",
+    description: "Dashing no longer interrupts reloads. Unseal the first Marshland Latent Orb at the Apothecary.",
+    requirements: [
+      { attribute: "Blood", value: 18 },
+      { attribute: "Arsenal", value: 26 },
+    ],
+    foundIn: ["Marshland"],
   },
   {
     id: "vigor-i",

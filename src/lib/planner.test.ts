@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { beads } from "../data/beads.ts";
 import type { AttributeValues, Bead } from "../types.ts";
 import {
   analyzePlan,
@@ -95,4 +96,51 @@ test("over-budget selections report total shortage and missing attributes", () =
     { attribute: "Blood", value: 4 },
     { attribute: "Mind", value: 1 },
   ]);
+});
+
+function catalogBead(id: string): Bead {
+  const result = beads.find((entry) => entry.id === id);
+  assert.ok(result, `Missing catalog bead: ${id}`);
+  return result;
+}
+
+test("Adrenaline requires both Flesh and Blood", () => {
+  const adrenaline = catalogBead("adrenaline");
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 24, Blood: 20 }), adrenaline), false);
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 25, Blood: 19 }), adrenaline), false);
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 25, Blood: 20 }), adrenaline), true);
+});
+
+test("Resistance requires both Flesh and Blood", () => {
+  const resistance = catalogBead("resistance");
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 30, Blood: 19 }), resistance), false);
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 29, Blood: 20 }), resistance), false);
+  assert.equal(isBeadUnlocked(attributes(10, { Flesh: 30, Blood: 20 }), resistance), true);
+});
+
+test("point budgeting includes both thresholds without charging for the overlap twice", () => {
+  const adrenaline = catalogBead("adrenaline");
+  const resistance = catalogBead("resistance");
+  function cost(selectedBeads: Bead[]): number {
+    return analyzePlan({
+      baseAttributes: attributes(10),
+      allocation: attributes(0),
+      budget: 30,
+      selectedBeads,
+    }).pointsRequiredForTargets;
+  }
+
+  assert.equal(cost([adrenaline]), 25);
+  assert.equal(cost([resistance]), 30);
+  assert.equal(cost([adrenaline, resistance]), 30);
+});
+
+test("new Marshland and Outskirts beads appear in the catalog without duplicate IDs", () => {
+  assert.equal(new Set(beads.map((entry) => entry.id)).size, beads.length);
+  for (const id of ["forager", "long-slide", "plunder", "unbroken-reload"]) {
+    assert.ok(catalogBead(id).foundIn.includes("Marshland"));
+  }
+  assert.ok(catalogBead("sigil-slide").foundIn.includes("Outskirts"));
+  assert.equal(isBeadUnlocked(attributes(17, { Mind: 18 }), catalogBead("forager")), false);
+  assert.equal(isBeadUnlocked(attributes(17, { Mind: 18, Witchery: 18 }), catalogBead("forager")), true);
 });
